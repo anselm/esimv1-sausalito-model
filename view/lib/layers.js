@@ -9,8 +9,8 @@ const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charC
 const ramp = (order, colours) => (v) => colours[Math.max(0, order.indexOf(v))] || '#999999'
 
 export const LAYERS = [
-  // the news is a layer like the others: the page asks the inhaler (a separate service) and marks the places it names
-  { id: 'news', name: 'News', by: 'What local news, notices and public posts said, as read by the inhaler, shown where it happened: the newest report beside each mark, the rest on a click. Reports that name no place are under "read the issues". Nothing is checked for truth', news: true, on: true, colour: () => null },
+  // the news is a layer like the others: the page asks ontology.monster (a separate service) and marks the places it names
+  { id: 'news', name: 'News', by: 'What local news, notices and public posts said, as read by ontology.monster, shown where it happened: the newest report beside each mark, the rest on a click. Reports that name no place are under "read the issues". Nothing is checked for truth', news: true, on: true, colour: () => null },
   { id: 'moving', name: 'Ferry and buses', by: 'Golden Gate Ferry and Golden Gate Transit, where their public timetable puts each trip at the time on the clock. Scheduled, not tracked; holiday timetables are left out', agents: true, on: true, colour: () => null },
   // two layers that come with the page's own data, in window metres: `local(town)` gives their shapes
   { id: 'creeks', name: 'Creeks, as mapped', by: 'Streams and ditches from OpenStreetMap (© OpenStreetMap contributors). Paler where the map says the water runs in a culvert', colour: () => '#2b7fd1', width: (p) => 3,

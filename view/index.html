@@ -67,7 +67,7 @@
 <div id="title" class="panel">The Sausalito Model<small>the town as measured, and propositions to try.</small></div>
 <div id="readout" class="panel" hidden><div id="rdLine"></div><svg id="wk" viewBox="0 0 340 74" hidden></svg><div id="wkSay"></div></div>
 <div id="bar" class="panel" hidden><button id="burger" aria-label="menu" aria-expanded="true">☰</button><div id="menu"><button data-p="ctl">view</button><button data-p="play">propositions</button><button data-p="layers">layers</button><button data-p="credit">about</button></div></div>
-<div id="news" class="panel" hidden><span class="go" id="newsBack">‹ layers</span><h4>What the town is talking about</h4><div class="m">Read from local news, notices and public posts by the <a href="https://inhaler.exe.xyz/" target="_blank" rel="noopener">inhaler</a>. Each line is what a source said; nothing is checked for truth.</div><div class="tabs"><button id="tabIssues" class="on">issues</button> <button id="tabDate">around this date</button></div><div id="newsList"></div></div>
+<div id="news" class="panel" hidden><span class="go" id="newsBack">‹ layers</span><h4>What the town is talking about</h4><div class="m">Read from local news, notices and public posts by <a href="https://ontology.monster/" target="_blank" rel="noopener">ontology.monster</a>. Each line is what a source said; nothing is checked for truth.</div><div class="tabs"><button id="tabIssues" class="on">issues</button> <button id="tabDate">around this date</button></div><div id="newsList"></div></div>
 <div id="layers" class="panel" hidden><div class="m" style="margin-bottom:6px">Public maps of the town, read from their publishers when ticked. Click the ground or a building for what is known there.</div><div id="layerList"></div></div>
 <div id="card" class="panel" hidden></div>
 <div id="play" class="panel" hidden></div>
@@ -512,8 +512,9 @@ function goingStep() { if (!going.agents || !going.agents.group.visible) return
   going.now = going.agents.tick(sec, dow, Math.max(state.level, W.water_m + 0.1))
   const ferries = going.now.filter((a) => a.k === 'ferry'); while (going.labels.length < ferries.length) { const el = document.createElement('div'); el.className = 'dock'; document.getElementById('marks').append(el); going.labels.push(el) }
   going.labels.forEach((el, i) => { const f = ferries[i]; el.hidden = !f; if (f) { el.textContent = f.n.replace(/ Ferry$/, '') + ' ferry'; over(el, X(f.x), state.level + 22, Z(f.y)) } }) }
-// ---- news: what the inhaler has read about the town (a separate service; the page only asks it) -----------
-const INHALER = q.get('inhaler') || 'https://inhaler.exe.xyz', BEAT = 'sausalito'
+// ---- news: what ontology.monster has read about the town (a separate service; the page only asks its public API,
+// https://ontology.monster/developers). Until 20 December 2026 this was the inhaler (inhaler.exe.xyz); its facts were carried over.
+const NEWS = q.get('news-from') || 'https://ontology.monster', PLACE = 'sausalito'
 function utm10(lat, lon) {                                            // WGS84 to UTM zone 10 north, metres (Krueger series, good to a centimetre here)
   const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), n = f / (2 - f), rad = Math.PI / 180, phi = lat * rad, lam = (lon + 123) * rad
   const A = a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64), al = [n / 2 - 2 * n * n / 3 + 5 * n ** 3 / 16, 13 * n * n / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240]
@@ -531,14 +532,16 @@ function drawNews() {
   const host = document.getElementById('newsList'); let shown = []
   if (news.tab === 'issues') host.innerHTML = news.issues.length ? news.issues.map((x, k) => `<div class="it"><b>${esc(x.title)}</b> <span class="m">(${x.facts.length} facts)</span><br>${esc(x.summary)}<details><summary class="m">what it rests on</summary>${x.facts.map((f) => { shown.push(f); return factLine(f, shown.length - 1) }).join('')}</details></div>`).join('') : '<div class="it m">No issues read yet.</div>'
   else { const t = moment().getTime() / 1000; shown = news.facts.filter((f) => Math.abs(factDay(f) - t) < 10 * 86400).sort((a, b) => Math.abs(factDay(a) - t) - Math.abs(factDay(b) - t)).slice(0, 12)
-    host.innerHTML = shown.length ? shown.map(factLine).join('') : `<div class="it m">Nothing read for the ten days either side of ${dayToDate(state.day)}. The inhaler began reading on 22 November 2026 and knows little of earlier dates.</div>` }
+    host.innerHTML = shown.length ? shown.map(factLine).join('') : `<div class="it m">Nothing read for the ten days either side of ${dayToDate(state.day)}. The reading began on 22 November 2026 and knows little of earlier dates.</div>` }
   for (const el of host.querySelectorAll('.go')) el.onclick = () => lookAt(shown[+el.dataset.f])
   for (const [id, k] of [['tabIssues', 'issues'], ['tabDate', 'date']]) document.getElementById(id).classList.toggle('on', news.tab === k)
 }
 async function loadNews() {
   try {
-    const [issues, facts] = await Promise.all([fetch(`${INHALER}/beats/${BEAT}/issues`).then((r) => r.json()), fetch(`${INHALER}/beats/${BEAT}/facts?limit=1000`).then((r) => r.json())])
-    // This page leaves out reports of arrests and alleged crimes by named people: they are news, the inhaler keeps them,
+    // the service gives dates as ISO text; the page keeps them as seconds, as it always has
+    const secs = (d) => d ? Date.parse(d) / 1000 : null, fact = (f) => ({ ...f, at: secs(f.at), published: secs(f.published) }), ask = (what) => fetch(`${NEWS}/api/v1/places/${PLACE}/${what}`).then((r) => r.json()).then((j) => { if (!Array.isArray(j.data)) throw new Error(j.error?.message || 'no answer'); return j.data })
+    const [issues, facts] = await Promise.all([ask('issues').then((l) => l.map((x) => ({ ...x, facts: x.facts.map(fact) }))), ask('facts?limit=1000').then((l) => l.map(fact))])
+    // This page leaves out reports of arrests and alleged crimes by named people: they are news, the service keeps them,
     // and a picture of a town's ground is not the place to repeat an allegation. Anselm may change this.
     const QUIET = /\b(arrest|burglar|alleged|charged with|indict)/i, quiet = (f) => QUIET.test(f.claim || '')
     news.issues = issues.filter((x) => !QUIET.test(`${x.title} ${x.summary}`)).map((x) => ({ ...x, facts: x.facts.filter((f) => !quiet(f)) })); news.facts = facts.filter((f) => !quiet(f))
@@ -615,7 +618,7 @@ function paintWash() {
     const box = row.querySelector('input'), note = row.querySelector('[data-n]'), key = row.querySelector('[data-k]')
     box.onchange = async () => {
       if (def.agents) { going.on = box.checked; if (going.agents) going.agents.group.visible = box.checked; for (const el of going.labels) el.hidden = true; const say = () => { note.textContent = box.checked ? `${going.now.filter((a) => a.k === 'ferry').length} ferries and ${going.now.filter((a) => a.k === 'bus').length} buses in view now` : '' }; going.ready = say; setTimeout(say, 1200); dirty = true; return }
-      if (def.news) { note.textContent = 'asking…'; await newsReady; setNews(box.checked); note.innerHTML = news.marks.length ? `${news.marks.reduce((a, m) => a + m.facts.length, 0)} reports at ${news.marks.length} places · <span class="go">read the issues</span>` : 'the inhaler did not answer'; const go = note.querySelector('.go'); if (go) go.onclick = (e) => { e.preventDefault(); toggle('news', true) }; return }
+      if (def.news) { note.textContent = 'asking…'; await newsReady; setNews(box.checked); note.innerHTML = news.marks.length ? `${news.marks.reduce((a, m) => a + m.facts.length, 0)} reports at ${news.marks.length} places · <span class="go">read the issues</span>` : 'the news service did not answer'; const go = note.querySelector('.go'); if (go) go.onclick = (e) => { e.preventDefault(); toggle('news', true) }; return }
       if (box.checked) { note.textContent = 'asking…'; try { await layerOn(def); lay.on.add(def.id); const feats = lay.data.get(def.id); note.textContent = `${feats.length.toLocaleString('en')} shapes`
           const seen = new Map(); for (const f of feats) { const v = f.props[def.field]; if (!def.thin && f.type === 'area' && !seen.has(v) && seen.size < 9) seen.set(v, def.colour(v, f.props)) }
           key.innerHTML = seen.size > 1 || def.say ? '<br>' + [...seen].filter(([, col]) => col && !col.endsWith('00')).map(([v, col]) => `<span class="sw" style="background:${col}"></span>${esc(def.say?.(v, {}) || v)}`).join('') : '' }
